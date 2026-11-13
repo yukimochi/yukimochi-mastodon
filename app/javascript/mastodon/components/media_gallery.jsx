@@ -19,6 +19,10 @@ import { autoPlayGif, displayMedia, useBlurhash } from '../initial_state';
 import { IconButton } from './button';
 import { EyeSlashIcon } from '@phosphor-icons/react';
 
+// The timeline grid only ever lays out this many attachments. Anything beyond
+// that stays reachable through the media viewer, opened from any tile.
+const GRID_LIMIT = 4;
+
 class Item extends PureComponent {
 
   static propTypes = {
@@ -31,12 +35,14 @@ class Item extends PureComponent {
     displayWidth: PropTypes.number,
     visible: PropTypes.bool.isRequired,
     autoplay: PropTypes.bool,
+    overflowCount: PropTypes.number,
   };
 
   static defaultProps = {
     standalone: false,
     index: 0,
     size: 1,
+    overflowCount: 0,
   };
 
   state = {
@@ -90,7 +96,7 @@ class Item extends PureComponent {
   };
 
   render () {
-    const { attachment, lang, index, size, standalone, displayWidth, visible } = this.props;
+    const { attachment, lang, index, size, standalone, displayWidth, visible, overflowCount } = this.props;
 
     let badges = [], thumbnail;
 
@@ -184,6 +190,14 @@ class Item extends PureComponent {
             muted
           />
         </div>
+      );
+    }
+
+    if (overflowCount > 0 && index === GRID_LIMIT - 1) {
+      badges.push(
+        <span key='overflow' className='media-gallery__alt__label media-gallery__alt__label--non-interactive'>
+          <FormattedMessage id='media_gallery.more' defaultMessage='+{count}' values={{ count: overflowCount }} />
+        </span>,
       );
     }
 
@@ -312,13 +326,17 @@ class MediaGallery extends PureComponent {
       style.aspectRatio = '3 / 2';
     }
 
-    const size     = media.size;
-    const uncached = media.every(attachment => attachment.get('type') === 'unknown');
+    // Attachments beyond the grid limit are not rendered here; they are still
+    // passed to onOpenMedia so the media viewer can show all of them.
+    const gridMedia   = media.slice(0, GRID_LIMIT);
+    const size        = Math.min(media.size, GRID_LIMIT);
+    const overflow    = media.size - GRID_LIMIT;
+    const uncached    = media.every(attachment => attachment.get('type') === 'unknown');
 
     if (this.isFullSizeEligible()) {
       children = <Item standalone autoplay={autoplay} onClick={this.handleClick} attachment={media.get(0)} lang={lang} displayWidth={width} visible={visible} />;
     } else {
-      children = media.map((attachment, i) => <Item key={attachment.get('id')} autoplay={autoplay} onClick={this.handleClick} attachment={attachment} index={i} lang={lang} size={size} displayWidth={width} visible={visible || uncached} />);
+      children = gridMedia.map((attachment, i) => <Item key={attachment.get('id')} autoplay={autoplay} onClick={this.handleClick} attachment={attachment} index={i} lang={lang} size={size} displayWidth={width} visible={visible || uncached} overflowCount={i === gridMedia.size - 1 ? overflow : 0} />);
     }
 
     return (
